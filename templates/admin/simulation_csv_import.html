@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width: 600px; margin: 40px auto;">
+    <h1>{{ title }}</h1>
+    <p>Upload a CSV file with simulation participant wallet addresses.</p>
+    
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        <div style="margin-bottom: 15px;">
+            <label for="csv_file"><strong>CSV File:</strong></label>
+            <input type="file" name="csv_file" id="csv_file" accept=".csv" required style="width: 100%; padding: 8px; margin-top: 5px;">
+        </div>
+        
+        <p style="color: #666; font-size: 0.9em;">Note: Participants will be imported without auction assignment. You can assign auctions later in the admin panel.</p>
+        
+        <button type="submit" class="button">Import</button>
+        <a href="{% url 'admin:auctions_simulationparticipant_changelist' %}" class="button">Cancel</a>
+    </form>
+    
+    <hr style="margin: 30px 0;">
+    
+    <h3>CSV Format Example:</h3>
+    <pre style="background: #f0f0f0; padding: 15px; border-radius: 4px;">
+SimAddr1xKXtg2CW87d97TXJSDpbD5jBkheTqA83
+SimAddr2mfMhk6pwtKY4DvSFzt24boY3g9AuRmQz
+SimAddr3xKXtg2CW87d97TXJSDpbD5jBkheTqA83
+    </pre>
+    
+    <p><strong>Note:</strong> These addresses can participate without registration fees.</p>
+</div>
+{% endblock %}

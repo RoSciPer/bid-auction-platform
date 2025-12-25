@@ -1,0 +1,671 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ auction.title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-3">
+                    <div class="flex-grow-1">
+                        <h1 class="card-title">{{ auction.title }}</h1>
+                    </div>
+                    {% if auction.image %}
+                    <div class="ms-3">
+                        <img src="{{ auction.image.url }}" alt="{{ auction.title }}" class="img-thumbnail" style="max-width: 150px; max-height: 150px; object-fit: cover;">
+                    </div>
+                    {% endif %}
+                </div>
+                <p class="card-text">{{ auction.description }}</p>
+                <p><strong>Status:</strong> 
+                    <span class="badge 
+                        {% if auction.status == 'Active' %}bg-success
+                        {% elif auction.status == 'Upcoming' %}bg-warning
+                        {% else %}bg-secondary{% endif %}">
+                        {{ auction.status }}
+                    </span>
+                    {% if auction.status == 'Upcoming' %}
+                        Starts {{ auction.start_time|timeuntil }}
+                    {% elif auction.status == 'Active' %}
+                        <span id="countdown-timer"></span>
+                    {% endif %}
+                </p>
+                {% if user.is_authenticated or wallet_user %}
+                    {% if auction.status != 'Ended' and not is_registered %}
+                        <button id="register-btn" class="btn btn-success" data-fee="{{ auction.registration_fee }}">Register for Auction ({{ auction.registration_fee }} SOL)</button>
+                    {% elif is_registered %}
+                        <p class="text-success">You are registered for this auction.</p>
+                        {% if auction.status == 'Active' %}
+                            <div class="mt-3">
+                                <p><strong>Current Highest Bid:</strong> <span id="current-highest">{{ auction.current_highest_bid }}</span> SOL <span id="balance-info"></span></p>
+                                <div class="mb-3">
+                                    <label for="loan-amount-input" class="form-label"><strong>Increase Bid Limit (optional):</strong></label>
+                                    <div class="input-group">
+                                        <input type="number" id="loan-amount-input" class="form-control" placeholder="Loan amount (min 1 SOL)" min="1" step="0.1">
+                                        <button id="take-loan-btn" class="btn btn-warning btn-lg" style="display: inline-block !important;">Increase Limit</button>
+                                    </div>
+                                </div>
+                                <p><strong>Next Bid Amount:</strong> <span id="next-bid">{{ auction.next_bid_amount }}</span> SOL (increase by {{ auction.bid_step }} SOL)</p>
+                                <p id="shortage-msg" class="text-danger d-none"></p>
+                                <p><strong>Max auto-bid limit (your setting):</strong> <span id="max-auto-bid">{{ max_bid|default:"Not set" }}</span> SOL</p>
+                                <p><strong>Wallet balance:</strong> <span id="wallet-balance">-</span> SOL</p>
+                                <p><strong>Limit increase:</strong> <span id="loan-amount-display">{{ loan_amount|default:0 }}</span> SOL</p>
+                                <p><strong>Effective limit (wallet + limit):</strong> <span id="effective-total">-</span> SOL</p>
+                                <button class="btn btn-outline-secondary mb-2" id="set-limit-btn">Set Auto-Bid Limit</button>
+                                <button id="bid-btn" class="btn btn-primary btn-lg" data-step="{{ auction.bid_step }}" data-next="{{ auction.next_bid_amount }}">Place Bid ({{ auction.bid_step }} SOL increase)</button>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <p class="text-muted">Registration is closed.</p>
+                    {% endif %}
+                {% else %}
+                    <p class="alert alert-warning">Please login with your Solana wallet to participate.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Recent Bids</div>
+            <ul class="list-group list-group-flush">
+                {% for bid in bids %}
+                    <li class="list-group-item">{{ bid.user.wallet_address|default:bid.user.username|truncatechars:10 }}: {{ bid.amount }} SOL {% if bid.user == user or bid.user == wallet_user %}(YOU){% endif %}</li>
+                {% empty %}
+                    <li class="list-group-item">No bids yet</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+console.log('Auction detail script loaded');
+
+// Countdown timer for active auctions
+{% if auction.status == 'Active' %}
+function updateCountdown() {
+    const endTime = new Date('{{ auction.end_time|date:"c" }}').getTime();
+    const now = new Date().getTime();
+    const distance = endTime - now;
+    
+    if (distance < 0) {
+        document.getElementById('countdown-timer').innerHTML = '<span class="text-danger fw-bold fs-4">ENDED</span>';
+        clearInterval(countdownInterval);
+        return;
+    }
+    
+    const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+    const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+    
+    let timeString = '';
+    if (days > 0) {
+        timeString = days + 'd ' + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+    } else if (hours > 0) {
+        timeString = String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+    } else {
+        timeString = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+    }
+    
+    // Last 5 minutes - show large and red
+    if (distance < 5 * 60 * 1000) {
+        document.getElementById('countdown-timer').innerHTML = 
+            '<span class="text-danger fw-bold fs-3">⏰ ' + timeString + '</span>';
+    } else {
+        document.getElementById('countdown-timer').innerHTML = 
+            '<span>Ends in: ' + timeString + '</span>';
+    }
+}
+
+const countdownInterval = setInterval(updateCountdown, 1000);
+updateCountdown(); // Initial call
+{% endif %}
+
+// Poll payment status until verified or timeout
+async function pollPaymentStatus(signature, maxAttempts = 60, intervalMs = 3000) {
+    for (let i = 0; i < maxAttempts; i++) {
+        try {
+            const response = await fetch(`/payment_status/${signature}/`);
+            if (!response.ok) {
+                if (response.status === 404) {
+                    // Not found yet, keep waiting
+                    await new Promise(r => setTimeout(r, intervalMs));
+                    continue;
+                }
+                throw new Error('Status check failed');
+            }
+            
+            const data = await response.json();
+            
+            if (data.status === 'verified') {
+                return { success: true, data: data };
+            } else if (data.status === 'pending') {
+                // Still pending, wait and retry
+                await new Promise(r => setTimeout(r, intervalMs));
+                continue;
+            } else {
+                // Unknown status
+                return { success: false, error: 'Unknown status: ' + data.status };
+            }
+        } catch (err) {
+            console.error('Poll error:', err);
+            await new Promise(r => setTimeout(r, intervalMs));
+        }
+    }
+    
+    // Timeout
+    return { success: false, error: 'Verification timeout - transaction may still be processing' };
+}
+
+async function updateBalance() {
+    if (window.solana && window.solana.isPhantom) {
+        if (window.solana.isConnected) {
+            try {
+                const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('devnet'), 'confirmed');
+                const balance = await connection.getBalance(window.solana.publicKey);
+                const balanceSOL = balance / solanaWeb3.LAMPORTS_PER_SOL;
+                const loanAmount = {{ loan_amount|default:0 }};
+                const effectiveBalance = balanceSOL + loanAmount;
+                const nextBid = parseFloat(document.getElementById('next-bid')?.textContent || 0);
+                const takeLoanBtn = document.getElementById('take-loan-btn');
+                if (takeLoanBtn) takeLoanBtn.style.display = 'inline-block !important'; // Always show loan button
+                // Update multiple UI elements: compact balance-info (used by set-limit), and separate displays
+                const balanceText = '(max bid limit: ' + effectiveBalance.toFixed(2) + ' SOL)';
+                const balanceInfoEl = document.getElementById('balance-info');
+                if (balanceInfoEl) balanceInfoEl.textContent = balanceText;
+                const walletEl = document.getElementById('wallet-balance');
+                if (walletEl) walletEl.textContent = balanceSOL.toFixed(2);
+                const loanEl = document.getElementById('loan-amount-display');
+                if (loanEl) loanEl.textContent = parseFloat(loanAmount).toFixed(2);
+                const effEl = document.getElementById('effective-total');
+                if (effEl) effEl.textContent = effectiveBalance.toFixed(2);
+                // Cache balance for use when wallet disconnected
+                localStorage.setItem('wallet_balance', balanceSOL.toFixed(2));
+                // Show shortage state when next bid exceeds effective balance
+                const shortage = +(nextBid - effectiveBalance).toFixed(3);
+                const shortageEl = document.getElementById('shortage-msg');
+                const bidBtn = document.getElementById('bid-btn');
+                if (shortageEl) {
+                    if (shortage > 0.0001) {
+                        shortageEl.textContent = `Short by ${shortage.toFixed(2)} SOL. Increase your limit to bid higher.`;
+                        // Prefill minimum loan amount for convenience
+                        const loanInput = document.getElementById('loan-amount-input');
+                        if (loanInput) loanInput.value = Math.max(1, Math.ceil(shortage));
+                        shortageEl.classList.remove('d-none');
+                        if (bidBtn) bidBtn.disabled = true;
+                        // Loan button always visible - no need to show/hide
+                    } else {
+                        shortageEl.classList.add('d-none');
+                        if (bidBtn) bidBtn.disabled = false;
+                    }
+                }
+            } catch (err) {
+                console.log('Error getting balance: ' + err.message);
+            }
+        } else {
+            // Wallet not connected: try to use cached balance from localStorage or fetch from server
+            const saved = localStorage.getItem('wallet_balance');
+            const walletEl = document.getElementById('wallet-balance');
+            const loanEl = document.getElementById('loan-amount-display');
+            const effEl = document.getElementById('effective-total');
+            const balanceInfoEl = document.getElementById('balance-info');
+            const takeLoanBtn = document.getElementById('take-loan-btn');
+            if (saved) {
+                const bal = parseFloat(saved) || 0;
+                if (walletEl) walletEl.textContent = bal.toFixed(2);
+                const loanAmt = loanEl ? parseFloat(loanEl.textContent || '0') : 0;
+                const effectiveBalance = bal + (loanAmt || 0);
+                if (balanceInfoEl) balanceInfoEl.textContent = '(max bid limit: ' + effectiveBalance.toFixed(2) + ' SOL)';
+                if (effEl) effEl.textContent = effectiveBalance.toFixed(2);
+            } else {
+                // Try fetching from server wallet_status
+                fetch('/api/wallet_status')
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.wallet_balance !== null && data.wallet_balance !== undefined) {
+                            const bal = parseFloat(data.wallet_balance) || 0;
+                            if (walletEl) walletEl.textContent = bal.toFixed(2);
+                            const loanAmt = loanEl ? parseFloat(loanEl.textContent || '0') : 0;
+                            const effectiveBalance = bal + (loanAmt || 0);
+                            if (balanceInfoEl) balanceInfoEl.textContent = '(max bid limit: ' + effectiveBalance.toFixed(2) + ' SOL)';
+                            if (effEl) effEl.textContent = effectiveBalance.toFixed(2);
+                            localStorage.setItem('wallet_balance', bal.toFixed(2));
+                        } else {
+                            if (balanceInfoEl) balanceInfoEl.textContent = '(connect wallet to see max bid limit)';
+                            if (walletEl) walletEl.textContent = '-';
+                            if (effEl) effEl.textContent = '-';
+                        }
+                    })
+                    .catch(() => {
+                        if (balanceInfoEl) balanceInfoEl.textContent = '(connect wallet to see max bid limit)';
+                        if (walletEl) walletEl.textContent = '-';
+                        if (effEl) effEl.textContent = '-';
+                    });
+            }
+            // Removed takeLoanBtn hiding - button should always be visible
+        }
+    }
+}
+
+// Load saved balance on page load
+const savedBalance = localStorage.getItem('wallet_balance');
+if (savedBalance) {
+    const balanceInfoEl = document.getElementById('balance-info');
+    if (balanceInfoEl) balanceInfoEl.textContent = '(max bid limit: ' + savedBalance + ' SOL)';
+    const walletEl = document.getElementById('wallet-balance');
+    if (walletEl) walletEl.textContent = savedBalance;
+}
+
+// Update balance on load
+updateBalance();
+
+// Refresh session-backed wallet info (in case user logged in via wallet_login)
+async function refreshSessionInfo() {
+    try {
+        const resp = await fetch('/api/wallet_status/');
+        if (resp.ok) {
+            const data = await resp.json();
+            if (data.wallet_address) {
+                const walletEl = document.getElementById('wallet-balance');
+                if (walletEl && data.wallet_balance !== undefined && data.wallet_balance !== null) {
+                    walletEl.textContent = parseFloat(data.wallet_balance).toFixed(2);
+                }
+                localStorage.setItem('wallet_balance', parseFloat(data.wallet_balance || 0).toFixed(2));
+            }
+        }
+        // also refresh participant data for this auction
+        const auctionResp = await fetch(`/participant_data/{{ auction.pk }}/`);
+        if (auctionResp.ok) {
+            const pdata = await auctionResp.json();
+            const loanEl = document.getElementById('loan-amount-display');
+            const maxAutoEl = document.getElementById('max-auto-bid');
+            if (loanEl) loanEl.textContent = (pdata.loan_amount || 0).toFixed(2);
+            if (maxAutoEl) maxAutoEl.textContent = pdata.max_bid !== null ? pdata.max_bid.toFixed(2) : 'Not set';
+        }
+    } catch (e) { console.log('Failed to refresh session info:', e); }
+}
+
+refreshSessionInfo();
+
+async function updateAuctionData() {
+    try {
+        const response = await fetch('/api/auctions/{{ auction.pk }}/');
+        if (response.ok) {
+            const data = await response.json();
+            const currentHighestEl = document.getElementById('current-highest');
+            const nextBidEl = document.getElementById('next-bid');
+            const bidBtn = document.getElementById('bid-btn');
+            if (currentHighestEl && data.current_highest_bid !== undefined) {
+                currentHighestEl.textContent = data.current_highest_bid;
+            }
+            if (nextBidEl && data.bid_step !== undefined) {
+                const nextBid = parseFloat(data.current_highest_bid) + parseFloat(data.bid_step);
+                nextBidEl.textContent = nextBid.toFixed(2);
+                if (bidBtn) {
+                    bidBtn.dataset.next = nextBid.toFixed(2);
+                }
+            }
+        }
+    } catch (err) {
+        console.log('Error updating auction data: ' + err.message);
+    }
+}
+
+// Update auction data on load
+updateAuctionData();
+
+const registerBtn = document.getElementById('register-btn');
+if (registerBtn) {
+    registerBtn.addEventListener('click', async () => {
+    const btn = document.getElementById('register-btn');
+    btn.disabled = true;
+    btn.textContent = 'Processing...';
+    
+    const fee = parseFloat(btn.dataset.fee);
+    
+    if (!window.solana || !window.solana.isPhantom) {
+        // Check if mobile device
+        if (/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+            // Try to open Phantom mobile app
+            const currentUrl = encodeURIComponent(window.location.href);
+            const phantomUrl = `https://phantom.app/ul/browse/${currentUrl}?ref=bid.bidsolana.xyz`;
+            window.location.href = phantomUrl;
+            // Show message
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.textContent = 'Register for Auction (' + fee + ' SOL)';
+                alert('Opening Phantom app... If nothing happens, please install Phantom wallet.');
+            }, 1500);
+        } else {
+            alert('Phantom wallet not found. Please install Phantom browser extension.');
+            btn.disabled = false;
+            btn.textContent = 'Register for Auction (' + fee + ' SOL)';
+        }
+        return;
+    }
+    
+    try {
+        // Connect if not connected
+        if (!window.solana.isConnected) {
+            await window.solana.connect();
+        }
+        
+        // Get admin wallet address from server
+        const walletResp = await fetch('/next_admin_wallet/');
+        if (!walletResp.ok) {
+            const errorData = await walletResp.json().catch(() => ({}));
+            throw new Error(errorData.error || 'Failed to get payment address');
+        }
+        const walletData = await walletResp.json();
+        if (!walletData.address) {
+            throw new Error(walletData.error || 'No payment address received');
+        }
+        const adminWallet = walletData.address;
+        
+        const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('devnet'), 'confirmed');
+        const fromPubkey = window.solana.publicKey;
+        const toPubkey = new solanaWeb3.PublicKey(adminWallet);
+        
+        // Create transaction
+        const transaction = new solanaWeb3.Transaction().add(
+            solanaWeb3.SystemProgram.transfer({
+                fromPubkey: fromPubkey,
+                toPubkey: toPubkey,
+                lamports: solanaWeb3.LAMPORTS_PER_SOL * fee
+            })
+        );
+        
+        // Get recent blockhash
+        const { blockhash } = await connection.getLatestBlockhash();
+        transaction.recentBlockhash = blockhash;
+        transaction.feePayer = fromPubkey;
+        
+        // Sign and send
+        const signed = await window.solana.signAndSendTransaction(transaction);
+        
+        // Wait for confirmation
+        await connection.confirmTransaction(signed.signature);
+        
+        // Register on backend with transaction signature
+        btn.textContent = 'Submitting transaction...';
+        const response = await fetch(`/register/{{ auction.pk }}/`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                signature: signed.signature,
+                to_address: adminWallet
+            })
+        });
+        const data = await response.json();
+        
+        if (data.status === 'pending') {
+            // Transaction is pending verification - poll for status
+            btn.textContent = 'Verifying payment...';
+            const result = await pollPaymentStatus(signed.signature);
+            
+            if (result.success) {
+                alert('Registration successful!');
+                location.reload();
+            } else {
+                alert('Verification delayed: ' + result.error + '. Please refresh the page in a moment.');
+                btn.disabled = false;
+                btn.textContent = 'Register for Auction (' + fee + ' SOL)';
+            }
+        } else if (response.ok && data.status) {
+            // Immediately verified
+            alert(data.status);
+            location.reload();
+        } else {
+            // Error
+            alert(data.error || 'Registration failed');
+            btn.disabled = false;
+            btn.textContent = 'Register for Auction (' + fee + ' SOL)';
+        }
+        
+    } catch (err) {
+        alert('Payment failed: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Register for Auction (' + fee + ' SOL)';
+    }
+    });
+}
+
+const bidBtn = document.getElementById('bid-btn');
+if (bidBtn) {
+    bidBtn.addEventListener('click', async () => {
+        const btn = document.getElementById('bid-btn');
+        const amount = 0.01;  // Fixed for test
+        
+        if (!window.solana || !window.solana.isPhantom) {
+            alert('Phantom wallet not found');
+            return;
+        }
+        
+        try {
+            // Connect if not connected
+            if (!window.solana.isConnected) {
+                await window.solana.connect();
+            }
+            updateBalance();
+            
+            const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('devnet'), 'confirmed');
+            const balance = await connection.getBalance(window.solana.publicKey);
+            const balanceSOL = balance / solanaWeb3.LAMPORTS_PER_SOL;
+            
+            if (balanceSOL < amount) {
+                alert('Insufficient balance. You need at least ' + amount + ' SOL to place this bid.');
+                return;
+            }
+            
+            const maxBid = document.getElementById('max-bid')?.value || null;
+            // compute effective total from displayed wallet balance + loan amount (use localStorage fallback)
+            const walletEl = document.getElementById('wallet-balance');
+            const loanEl = document.getElementById('loan-amount-display');
+            const walletVal = walletEl ? parseFloat(walletEl.textContent || localStorage.getItem('wallet_balance') || '0') : parseFloat(localStorage.getItem('wallet_balance') || '0');
+            const loanVal = loanEl ? parseFloat(loanEl.textContent || '0') : 0;
+            const effectiveTotal = (isNaN(walletVal) ? 0 : walletVal) + (isNaN(loanVal) ? 0 : loanVal);
+            console.log('Placing bid with max_bid:', maxBid, 'effective_total:', effectiveTotal);
+            const response = await fetch('/bid/{{ auction.pk }}/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({max_bid: maxBid ? parseFloat(maxBid) : null, effective_total: effectiveTotal})
+            });
+            const data = await response.json();
+            console.log('Response:', response.status, data);
+            if (response.ok) {
+                location.reload();
+            } else {
+                alert('Error: ' + (data.error || 'Unknown'));
+            }
+            
+        } catch (err) {
+            alert('Error: ' + err.message);
+        }
+    });
+} else {
+    console.log('Bid button not found');
+}
+
+const takeLoanBtn = document.getElementById('take-loan-btn');
+if (takeLoanBtn) {
+    takeLoanBtn.addEventListener('click', async () => {
+        const btn = document.getElementById('take-loan-btn');
+        btn.disabled = true;
+        btn.textContent = 'Processing...';
+        
+        const loanAmountInput = document.getElementById('loan-amount-input');
+        const loanAmount = parseFloat(loanAmountInput.value);
+        
+        if (!loanAmount || loanAmount < 1) {
+            alert('Please enter a limit increase amount of at least 1 SOL');
+            btn.disabled = false;
+            btn.textContent = 'Increase Limit';
+            return;
+        }
+        
+        const loanCost = loanAmount * 0.05;  // 0.05 SOL payment per 1 SOL loan
+        
+        if (!window.solana || !window.solana.isPhantom) {
+            // Check if mobile device
+            if (/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+                // Try to open Phantom mobile app
+                const currentUrl = encodeURIComponent(window.location.href);
+                const phantomUrl = `https://phantom.app/ul/browse/${currentUrl}?ref=bid.bidsolana.xyz`;
+                window.location.href = phantomUrl;
+                // Show message
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'Increase Limit';
+                    alert('Opening Phantom app... If nothing happens, please install Phantom wallet.');
+                }, 1500);
+            } else {
+                alert('Phantom wallet not found. Please install Phantom browser extension.');
+                btn.disabled = false;
+                btn.textContent = 'Increase Limit';
+            }
+            return;
+        }
+        
+        try {
+            // Connect if not connected
+            if (!window.solana.isConnected) {
+                await window.solana.connect();
+            }
+            
+            // Get admin wallet address from server
+            const walletResp = await fetch('/next_admin_wallet/');
+            if (!walletResp.ok) {
+                const errorData = await walletResp.json().catch(() => ({}));
+                throw new Error(errorData.error || 'Failed to get payment address');
+            }
+            const walletData = await walletResp.json();
+            const adminWallet = walletData.address;
+            
+            const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('devnet'), 'confirmed');
+            const fromPubkey = window.solana.publicKey;
+            const toPubkey = new solanaWeb3.PublicKey(adminWallet);
+            
+            // Create transaction for loan cost
+            const transaction = new solanaWeb3.Transaction().add(
+                solanaWeb3.SystemProgram.transfer({
+                    fromPubkey: fromPubkey,
+                    toPubkey: toPubkey,
+                    lamports: solanaWeb3.LAMPORTS_PER_SOL * loanCost
+                })
+            );
+            
+            // Get recent blockhash
+            const { blockhash } = await connection.getLatestBlockhash();
+            transaction.recentBlockhash = blockhash;
+            transaction.feePayer = fromPubkey;
+            
+            // Sign and send
+            const signed = await window.solana.signAndSendTransaction(transaction);
+            
+            // Wait for confirmation
+            await connection.confirmTransaction(signed.signature);
+            
+            // Call backend to record the loan with transaction signature
+            btn.textContent = 'Submitting transaction...';
+            const response = await fetch('/take_loan/{{ auction.pk }}/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    loan_amount: loanAmount,
+                    signature: signed.signature,
+                    to_address: adminWallet
+                })
+            });
+            const data = await response.json();
+            
+            if (data.status === 'pending') {
+                // Transaction is pending verification - poll for status
+                btn.textContent = 'Verifying payment...';
+                const result = await pollPaymentStatus(signed.signature);
+                
+                if (result.success) {
+                    alert(`Limit increased successfully! Max bid limit increased by ${loanAmount} SOL.`);
+                    location.reload();
+                } else {
+                    alert('Verification delayed: ' + result.error + '. Please refresh the page in a moment.');
+                    btn.disabled = false;
+                    btn.textContent = 'Increase Limit';
+                }
+            } else if (response.ok && data.status) {
+                // Immediately verified
+                alert(`Limit increased successfully! Max bid limit increased by ${loanAmount} SOL.`);
+                location.reload();
+            } else {
+                // Error
+                alert('Backend error: ' + (data.error || 'Unknown'));
+                btn.disabled = false;
+                btn.textContent = 'Increase Limit';
+            }
+            
+        } catch (err) {
+            alert('Limit increase failed: ' + err.message);
+            btn.disabled = false;
+            btn.textContent = 'Increase Limit';
+        }
+    });
+}
+
+const setLimitBtn = document.getElementById('set-limit-btn');
+if (setLimitBtn) {
+    setLimitBtn.addEventListener('click', async () => {
+        if (!window.solana || !window.solana.isPhantom) {
+            alert('Phantom wallet not found');
+            return;
+        }
+        
+        if (!window.solana.isConnected) {
+            await window.solana.connect();
+            updateBalance();
+        }
+        
+        // Compute effective total from wallet balance + loan display (safer than trusting a single element text)
+        const walletEl = document.getElementById('wallet-balance');
+        const loanEl = document.getElementById('loan-amount-display');
+        const walletVal = walletEl ? parseFloat(walletEl.textContent || localStorage.getItem('wallet_balance') || '0') : parseFloat(localStorage.getItem('wallet_balance') || '0');
+        const loanVal = loanEl ? parseFloat(loanEl.textContent || '0') : 0;
+        const maxBalance = (isNaN(walletVal) ? 0 : walletVal) + (isNaN(loanVal) ? 0 : loanVal);
+
+        if (maxBalance <= 0) {
+            alert('Cannot set auto-bid limit because your effective limit is not available. Connect your wallet or increase your limit.');
+            return;
+        }
+
+        const defaultText = maxBalance > 0 ? maxBalance.toFixed(2) : '';
+        const limit = prompt('Enter max auto-bid amount (max ' + maxBalance.toFixed(2) + ' SOL):', defaultText);
+        if (limit) {
+            const num = parseFloat(limit);
+            if (num > maxBalance) {
+                alert('Amount cannot exceed your max bid limit');
+                return;
+            }
+            const effVal2 = maxBalance;
+            const response = await fetch('/update_max_bid/{{ auction.pk }}/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({max_bid: num, effective_total: effVal2})
+            });
+            const data = await response.json();
+            if (response.ok) {
+                alert('Auto-bid limit set successfully');
+                // Update displayed value without reloading
+                const maxAutoEl = document.getElementById('max-auto-bid');
+                if (maxAutoEl) maxAutoEl.textContent = num.toFixed(2);
+                // also update saved max_bid variable if needed
+                updateBalance();
+            } else {
+                alert(data.error || 'Error setting limit');
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

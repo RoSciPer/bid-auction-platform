@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}Active Auctions{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">Active Auctions</h1>
+        {% if auctions %}
+            <div class="row">
+                {% for auction in auctions %}
+                <div class="col-md-4 mb-4">
+                    <div class="card">
+                        {% if auction.image %}
+                        <img src="{{ auction.image.url }}" class="card-img-top" alt="{{ auction.title }}" style="height: 200px; object-fit: cover;">
+                        {% endif %}
+                        <div class="card-body">
+                            <h5 class="card-title">{{ auction.title }}</h5>
+                            <p class="card-text">{{ auction.description|truncatechars:100 }}</p>
+                            <p class="card-text"><strong>Starting Price:</strong> {{ auction.starting_price }} SOL</p>
+                            <p class="card-text"><small class="text-muted">
+                                Status: <span class="badge 
+                                    {% if auction.status == 'Active' %}bg-success
+                                    {% elif auction.status == 'Upcoming' %}bg-warning
+                                    {% else %}bg-secondary{% endif %}">
+                                    {{ auction.status }}
+                                </span>
+                                {% if auction.status == 'Upcoming' %}
+                                    Starts {{ auction.start_time|timeuntil }}
+                                {% elif auction.status == 'Active' %}
+                                    Ends {{ auction.end_time|timeuntil }}
+                                {% endif %}
+                            </small></p>
+                            <a href="{% url 'auctions:auction_detail' auction.pk %}" class="btn btn-primary">View Auction</a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-info">
+                No active auctions at the moment. Check back later!
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

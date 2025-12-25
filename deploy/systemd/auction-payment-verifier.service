@@ -1,0 +1,14 @@
+[Unit]
+Description=Auction Payment Verification Service
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/projects/bid
+ExecStart=/opt/projects/bid/venv/bin/python manage.py verify_pending_payments --interval=30 --max-age=7200
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

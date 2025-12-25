@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Auction Platform{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Solana Wallet Adapter -->
+    <script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.min.js"></script>
+    <script src="https://unpkg.com/@solana/wallet-adapter-base@latest/lib/index.iife.js"></script>
+    <script src="https://unpkg.com/@solana/wallet-adapter-wallets@latest/lib/index.iife.js"></script>
+    
+    <!-- Wallet Adapter UI CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/@solana/wallet-adapter-react-ui/styles.css" />
+    
+    <style>
+        body { 
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+        }
+        
+        .navbar-modern {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+            padding: 1rem 0;
+        }
+        
+        .navbar-brand {
+            font-size: 1.8rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            transition: all 0.3s ease;
+        }
+        
+        .navbar-brand:hover {
+            transform: scale(1.05);
+        }
+        
+        .nav-link {
+            color: #495057 !important;
+            font-weight: 600;
+            margin: 0 10px;
+            padding: 8px 20px !important;
+            border-radius: 25px;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .nav-link:hover {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white !important;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .nav-link.wallet-info {
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            border: 2px solid #667eea;
+            padding: 6px 18px !important;
+        }
+        
+        .nav-link.btn-wallet {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white !important;
+            padding: 8px 25px !important;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .nav-link.btn-wallet:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+        
+        .card { margin-bottom: 20px; }
+        .btn-primary { background-color: #28a745; border-color: #28a745; }
+        .btn-primary:hover { background-color: #218838; border-color: #1e7e34; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-modern">
+        <div class="container">
+            <a class="navbar-brand" href="/">🎯 BidSolana</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <div class="navbar-nav ms-auto align-items-center">
+                    <a class="nav-link" href="/">🏠 Home</a>
+                    <a class="nav-link" href="{% url 'auctions:auction_list' %}">🎪 Auctions</a>
+                    {% if request.session.wallet_address %}
+                        <span class="nav-link wallet-info">👛 {{ request.session.wallet_address|truncatechars:12 }}</span>
+                        <a class="nav-link" href="#" onclick="walletLogout()">🚪 Logout</a>
+                    {% else %}
+                        <a class="nav-link btn-wallet" href="#" onclick="connectWallet()">🔐 Connect Wallet</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        {% block content %}{% endblock %}
+    </div>
+
+    <script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        async function connectWallet() {
+            const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            
+            if (!window.solana) {
+                if (isMobile) {
+                    // Mobile - redirect to wallet app with deep link
+                    const currentUrl = window.location.href;
+                    const encodedUrl = encodeURIComponent(currentUrl);
+                    
+                    // Try multiple wallet deep links
+                    const deepLinks = [
+                        `https://phantom.app/ul/browse/${encodedUrl}?ref=bid.bidsolana.xyz`,  // Phantom
+                        `solflare://browse/${encodedUrl}`,  // Solflare
+                        `https://phantom.app/ul/v1/browse/${encodedUrl}?cluster=devnet`  // Phantom with explicit devnet
+                    ];
+                    
+                    if (confirm('Open this page in your Solana wallet app?')) {
+                        // Try Phantom first (most common)
+                        window.location.href = deepLinks[0];
+                    }
+                } else {
+                    // Desktop - show install message
+                    alert('No Solana wallet detected. Please install Phantom, Solflare, or another Solana wallet extension.');
+                }
+                return;
+            }
+            
+            try {
+                // Always prompt connect to ensure the selected wallet is the one we register server-side.
+                // This avoids reusing an old connected session when switching accounts in the wallet UI.
+                const resp = await window.solana.connect();
+                    const wallet = resp.publicKey.toString();
+                    const response = await fetch('/api/login/', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({wallet: wallet})
+                    });
+                    if (response.ok) {
+                        // Refresh participant data if on auction detail page before reload
+                        const auctionIdMatch = window.location.pathname.match(/\/auction\/(\d+)\/$/);
+                        if (auctionIdMatch) {
+                            const auctionId = auctionIdMatch[1];
+                            try {
+                                const partResp = await fetch(`/participant_data/${auctionId}/`);
+                                if (partResp.ok) {
+                                    const partData = await partResp.json();
+                                    // Update max-auto-bid and loan displays immediately
+                                    const maxAutoBidEl = document.getElementById('max-auto-bid');
+                                    if (maxAutoBidEl) maxAutoBidEl.textContent = partData.max_bid !== null ? partData.max_bid.toFixed(2) : 'Not set';
+                                    const loanEl = document.getElementById('loan-amount-display');
+                                    if (loanEl) loanEl.textContent = (partData.loan_amount || 0).toFixed(2);
+                                }
+                            } catch(e) { console.log('Failed to fetch participant data:', e); }
+                        }
+                        // If auction page exposes updateBalance(), call it to refresh wallet balance, then reload.
+                        try { if (typeof updateBalance === 'function') await updateBalance(); } catch(e) {}
+                        location.reload();
+                    } else {
+                        alert('Login failed');
+                    }
+                } catch (err) {
+                console.error('Wallet connection error:', err);
+                if (err.message && err.message.includes('User rejected')) {
+                    alert('Connection cancelled');
+                } else {
+                    alert('Wallet connection failed: ' + err.message);
+                }
+            }
+        }
+
+        async function walletLogout() {
+            try {
+                const resp = await fetch('/api/wallet_logout/', {method: 'POST', credentials: 'same-origin'});
+                if (resp.ok) {
+                    location.reload();
+                } else {
+                    let msg = 'Logout failed';
+                    try { const data = await resp.json(); if (data && data.error) msg = data.error; } catch(e) {}
+                    alert(msg);
+                }
+            } catch (e) { alert('Logout failed: ' + e.message); }
+        }
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

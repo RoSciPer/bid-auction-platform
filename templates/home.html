@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+
+{% block title %}BidSolana - Premium Blockchain Auctions{% endblock %}
+
+{% block content %}
+<style>
+    .hero-section {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 60px 40px;
+        margin-bottom: 40px;
+        box-shadow: 0 20px 60px rgba(102, 126, 234, 0.4);
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .hero-section::before {
+        content: '';
+        position: absolute;
+        top: -50%;
+        right: -50%;
+        width: 200%;
+        height: 200%;
+        background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+        animation: pulse 8s ease-in-out infinite;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); opacity: 0.5; }
+        50% { transform: scale(1.1); opacity: 0.3; }
+    }
+    
+    .hero-content {
+        position: relative;
+        z-index: 1;
+    }
+    
+    .hero-title {
+        font-size: 3.5rem;
+        font-weight: 800;
+        color: white;
+        margin-bottom: 20px;
+        text-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        animation: fadeInUp 1s ease-out;
+    }
+    
+    .hero-subtitle {
+        font-size: 1.3rem;
+        color: rgba(255,255,255,0.95);
+        margin-bottom: 30px;
+        font-weight: 300;
+        animation: fadeInUp 1s ease-out 0.2s both;
+    }
+    
+    .hero-btn {
+        padding: 15px 50px;
+        font-size: 1.2rem;
+        font-weight: 600;
+        border-radius: 50px;
+        background: white;
+        color: #667eea;
+        border: none;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        transition: all 0.3s ease;
+        animation: fadeInUp 1s ease-out 0.4s both;
+    }
+    
+    .hero-btn:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+        background: #f8f9fa;
+        color: #667eea;
+    }
+    
+    @keyframes fadeInUp {
+        from {
+            opacity: 0;
+            transform: translateY(30px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+    
+    .stats-header {
+        text-align: center;
+        margin-bottom: 40px;
+    }
+    
+    .stats-title {
+        font-size: 2.5rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 10px;
+    }
+    
+    .stats-subtitle {
+        color: #6c757d;
+        font-size: 1.1rem;
+    }
+    
+    .stat-card {
+        border: none;
+        border-radius: 20px;
+        padding: 30px 20px;
+        margin-bottom: 20px;
+        transition: all 0.3s ease;
+        box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+        background: white;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .stat-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 5px;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        transform: scaleX(0);
+        transition: transform 0.3s ease;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-10px);
+        box-shadow: 0 15px 40px rgba(102, 126, 234, 0.2);
+    }
+    
+    .stat-card:hover::before {
+        transform: scaleX(1);
+    }
+    
+    .stat-card.today {
+        background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+    }
+    
+    .stat-card.week {
+        background: linear-gradient(135deg, #f093fb15 0%, #f5576c15 100%);
+    }
+    
+    .stat-card.total {
+        background: linear-gradient(135deg, #4facfe15 0%, #00f2fe15 100%);
+    }
+    
+    .stat-icon {
+        font-size: 3rem;
+        margin-bottom: 15px;
+        opacity: 0.8;
+    }
+    
+    .stat-label {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 10px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .stat-value {
+        font-size: 3.5rem;
+        font-weight: 800;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 10px;
+        line-height: 1;
+    }
+    
+    .stat-desc {
+        color: #6c757d;
+        font-size: 0.95rem;
+        margin-bottom: 20px;
+    }
+    
+    .stat-detail {
+        padding-top: 15px;
+        border-top: 2px solid rgba(0,0,0,0.05);
+    }
+    
+    .stat-detail-label {
+        font-size: 0.85rem;
+        color: #6c757d;
+        margin-bottom: 5px;
+    }
+    
+    .stat-detail-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #28a745;
+    }
+    
+    .feature-badge {
+        display: inline-block;
+        padding: 5px 15px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 20px;
+        color: white;
+        font-size: 0.85rem;
+        margin: 5px;
+        backdrop-filter: blur(10px);
+    }
+</style>
+
+<div class="container">
+    <!-- Statistics Section -->
+    <div class="row mb-3">
+        <div class="col-12 text-center">
+            <h2 class="stats-title" style="margin-bottom: 5px;">📊 Live Statistics</h2>
+            <p class="stats-subtitle" style="margin-bottom: 30px;">Real-time marketplace insights</p>
+        </div>
+    </div>
+    
+    <div class="row">
+        <!-- Today's Stats -->
+        <div class="col-md-4">
+            <div class="stat-card today text-center">
+                <div class="stat-icon">📅</div>
+                <div class="stat-label">Today</div>
+                <div class="stat-value">{{ today_count }}</div>
+                <p class="stat-desc">Items Sold Today</p>
+                <div class="stat-detail">
+                    <div class="stat-detail-label">Average Price</div>
+                    <div class="stat-detail-value">{{ today_avg|floatformat:2 }} SOL</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Last Week Stats -->
+        <div class="col-md-4">
+            <div class="stat-card week text-center">
+                <div class="stat-icon">📈</div>
+                <div class="stat-label">Last 7 Days</div>
+                <div class="stat-value">{{ week_count }}</div>
+                <p class="stat-desc">Weekly Sales</p>
+                <div class="stat-detail">
+                    <div class="stat-detail-label">Average Price</div>
+                    <div class="stat-detail-value">{{ week_avg|floatformat:2 }} SOL</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Total Stats -->
+        <div class="col-md-4">
+            <div class="stat-card total text-center">
+                <div class="stat-icon">🏆</div>
+                <div class="stat-label">All Time</div>
+                <div class="stat-value">{{ total_count }}</div>
+                <p class="stat-desc">Total Items Sold</p>
+                <div class="stat-detail">
+                    <div class="stat-detail-label">Total Volume</div>
+                    <div class="stat-detail-value">{{ total_volume|floatformat:2 }} SOL</div>
+                    <div class="stat-detail-label mt-2">Average Price</div>
+                    <div class="stat-detail-value" style="font-size: 1.2rem;">{{ total_avg|floatformat:2 }} SOL</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Hero Section -->
+    <div class="hero-section" style="margin-top: 40px;">
+        <div class="hero-content text-center">
+            <h1 class="hero-title">Welcome to BidSolana</h1>
+            <p class="hero-subtitle">
+                🚀 Premium Blockchain Auction Platform · Lightning Fast · Secure · Transparent
+            </p>
+            <div class="mb-4">
+                <span class="feature-badge">⚡ Instant Bids</span>
+                <span class="feature-badge">🔒 Secure Wallets</span>
+                <span class="feature-badge">🌐 Solana Network</span>
+                <span class="feature-badge">💎 Auto-Bid AI</span>
+            </div>
+            <a href="{% url 'auctions:auction_list' %}" class="btn hero-btn">
+                🎯 Start Bidding Now
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

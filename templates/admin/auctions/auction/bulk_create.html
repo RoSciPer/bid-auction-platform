@@ -1,0 +1,52 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">Home</a>
+&rsaquo; <a href="{% url 'admin:auctions_auction_changelist' %}">Auctions</a>
+&rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <h1>{{ title }}</h1>
+    
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        {% if form.errors %}
+            <p class="errornote">
+                Please correct the errors below.
+            </p>
+        {% endif %}
+        
+        <div>
+            {{ form.media }}
+            
+            <fieldset class="module aligned">
+                {% for field in form %}
+                    <div class="form-row{% if field.errors %} errors{% endif %}">
+                        <div>
+                            {{ field.errors }}
+                            <label for="{{ field.id_for_label }}">{{ field.label }}:</label>
+                            {{ field }}
+                            {% if field.help_text %}
+                                <p class="help">{{ field.help_text|safe }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </fieldset>
+            
+            <div class="submit-row">
+                <input type="submit" value="Create Auctions" class="default" />
+                <a href="{% url 'admin:auctions_auction_changelist' %}" class="button cancel-link">Cancel</a>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
