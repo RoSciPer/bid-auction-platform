@@ -15,6 +15,7 @@ from django.utils import timezone
 from decimal import Decimal
 from django.db import transaction
 from django.views.decorators.csrf import csrf_exempt
+from django.conf import settings
 # --- ADMIN PANEL ACCESS CONTROL ---
 # Django admin panel should only be accessible to staff (admin) users.
 # Do not allow wallet login to access admin panel.
@@ -27,6 +28,8 @@ from django.views.decorators.csrf import csrf_exempt
 # NOTE: Wallet login is for auction users only, not for admin panel access.
 from django.contrib.auth import get_user_model
 import json
+import hashlib
+import hmac
 try:
     from solana.rpc.api import Client
     # Modern solana-py uses solders for types
@@ -43,6 +46,114 @@ except Exception:
     Signature = None
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def telegram_auth(request):
+    """
+    Handle Telegram Login Widget authentication.
+    Verifies auth data, creates/updates User, and optionally registers in auction.
+    """
+    try:
+        data = request.data
+        telegram_user = data.get('telegram_user', {})
+        auction_id = data.get('auction_id')
+        
+        if not telegram_user or not telegram_user.get('id'):
+            return Response({'success': False, 'error': 'Invalid Telegram data'}, status=400)
+        
+        # Verify Telegram auth data hash
+        bot_token = settings.TELEGRAM_BOT_TOKEN
+        if not bot_token:
+            logger.error('TELEGRAM_BOT_TOKEN not configured')
+            return Response({'success': False, 'error': 'Telegram authentication not configured'}, status=500)
+        
+        # Verify hash according to Telegram Login Widget specification
+        check_hash = telegram_user.pop('hash', None)
+        if not check_hash:
+            return Response({'success': False, 'error': 'Missing auth hash'}, status=400)
+        
+        # Create data check string
+        data_check_arr = []
+        for key in sorted(telegram_user.keys()):
+            if telegram_user[key] is not None:
+                data_check_arr.append(f"{key}={telegram_user[key]}")
+        data_check_string = '\n'.join(data_check_arr)
+        
+        # Calculate expected hash
+        secret_key = hashlib.sha256(bot_token.encode()).digest()
+        hmac_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        
+        if hmac_hash != check_hash:
+            logger.warning('Invalid Telegram auth hash for user %s', telegram_user.get('id'))
+            return Response({'success': False, 'error': 'Invalid authentication hash'}, status=403)
+        
+        # Auth verified - create or update user
+        telegram_id = str(telegram_user['id'])
+        username = telegram_user.get('username', telegram_user.get('first_name', f'user_{telegram_id}'))
+        first_name = telegram_user.get('first_name', '')
+        last_name = telegram_user.get('last_name', '')
+        
+        user, created = User.objects.get_or_create(
+            telegram_id=telegram_id,
+            defaults={
+                'username': username[:150],  # Django username max length
+                'first_name': first_name[:150],
+                'last_name': last_name[:150],
+            }
+        )
+        
+        if not created:
+            # Update user info
+            user.username = username[:150]
+            user.first_name = first_name[:150]
+            user.last_name = last_name[:150]
+            user.save()
+        
+        # Store telegram_id in session
+        request.session['telegram_id'] = telegram_id
+        
+        # Optionally register in auction if auction_id provided
+        registered = False
+        if auction_id:
+            try:
+                auction = Auction.objects.get(pk=auction_id)
+                participant, p_created = AuctionParticipant.objects.get_or_create(
+                    user=user,
+                    auction=auction,
+                    defaults={
+                        'paid_fee': False,  # Requires admin approval by default
+                        'max_bid': Decimal('0'),
+                        'loan_amount': Decimal('0'),
+                    }
+                )
+                
+                if p_created:
+                    logger.info('Created AuctionParticipant for Telegram user %s in auction %s (pending approval)', 
+                               telegram_id, auction_id)
+                    registered = False  # Pending approval
+                else:
+                    registered = participant.paid_fee
+                    logger.info('Telegram user %s already registered in auction %s (paid_fee=%s)', 
+                               telegram_id, auction_id, participant.paid_fee)
+            except Auction.DoesNotExist:
+                logger.warning('Auction %s not found for Telegram auth', auction_id)
+        
+        return Response({
+            'success': True,
+            'created': created,
+            'registered': registered,
+            'message': 'Logged in successfully' if created else 'Welcome back',
+        })
+        
+    except Exception as e:
+        logger.exception('Telegram auth error: %s', e)
+        return Response({'success': False, 'error': str(e)}, status=500)
+
 
 def home(request):
     from datetime import timedelta
@@ -117,7 +228,7 @@ def wallet_login(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def wallet_logout(request):
-    """Log out wallet session (does not affect Django admin auth).
+    """Log out wallet and telegram session (does not affect Django admin auth).
 
     Accept both POST and GET to be resilient to redirects or link-based logout from clients.
     """
@@ -129,13 +240,14 @@ def wallet_logout(request):
         logger.info('Wallet logout request method=%s session=%s meta=%s', request.method, request.session.session_key, meta)
         request.session.pop('wallet_address', None)
         request.session.pop('wallet_balance', None)
+        request.session.pop('telegram_id', None)
         # Ensure session is marked modified so cookie is updated
         request.session.modified = True
-        logger.info('Wallet logged out for session %s', request.session.session_key)
-        return Response({'status': 'wallet logged out'})
+        logger.info('Wallet/Telegram logged out for session %s', request.session.session_key)
+        return Response({'status': 'logged out'})
     except Exception as e:
-        logger.exception('Failed to logout wallet: %s', e)
-        return Response({'error': 'Failed to logout wallet'}, status=500)
+        logger.exception('Failed to logout: %s', e)
+        return Response({'error': 'Failed to logout'}, status=500)
 
 
 @api_view(['GET'])
@@ -156,20 +268,31 @@ def wallet_status(request):
 
 
 def get_wallet_user(request):
-    """Return User associated with wallet session, or None.
+    """Return User associated with wallet or telegram session, or None.
 
     Priority:
       1. session['wallet_address'] -> matching User
-      2. request.user if authenticated and has wallet_address and is not staff
-    Admin/staff users are not treated as wallet users unless they explicitly set a wallet in session.
+      2. session['telegram_id'] -> matching User
+      3. request.user if authenticated and has wallet_address/telegram_id and is not staff
+    Admin/staff users are not treated as wallet users unless they explicitly set credentials in session.
     """
+    # First check wallet session
     wallet_addr = request.session.get('wallet_address')
     if wallet_addr:
         return User.objects.filter(wallet_address=wallet_addr).first()
-    # Allow non-staff Django-authenticated users who have wallet_address
+    
+    # Then check telegram session
+    telegram_id = request.session.get('telegram_id')
+    if telegram_id:
+        return User.objects.filter(telegram_id=telegram_id).first()
+    
+    # Allow non-staff Django-authenticated users who have wallet_address or telegram_id
     if request.user.is_authenticated and not getattr(request.user, 'is_staff', False):
         wa = getattr(request.user, 'wallet_address', None)
         if wa:
+            return request.user
+        tid = getattr(request.user, 'telegram_id', None)
+        if tid:
             return request.user
     return None
 
@@ -248,6 +371,7 @@ def auction_detail(request, pk):
         'max_bid': max_bid,
         'loan_amount': loan_amount,
         'wallet_user': wallet_user,
+        'telegram_bot_username': getattr(settings, 'TELEGRAM_BOT_USERNAME', 'YourBotName'),
     })
 
 def place_bid_logic(user, auction, max_bid=None, effective_total=None, wallet_balance=None, participant_loan=None):
@@ -677,6 +801,13 @@ def register_for_auction(request, auction_id):
             if not created and participant.paid_fee:
                 return JsonResponse({'error': 'Already registered'}, status=400)
             
+            # Get wallet balance at registration time
+            wallet_balance = get_onchain_balance(wallet_addr) if wallet_addr else None
+            if wallet_balance is not None:
+                participant.wallet_balance_at_registration = wallet_balance
+            
+            participant.save()
+            
             # Simulation participants register for free
             if is_simulation:
                 participant.paid_fee = True
@@ -909,12 +1040,14 @@ class BidCreateView(generics.CreateAPIView):
 
 
 def get_onchain_balance(pubkey: str) -> Decimal:
-    """Return SOL balance for pubkey on devnet as Decimal."""
+    """Return SOL balance for pubkey as Decimal."""
     logger = logging.getLogger(__name__)
     if Client is None:
         logger.warning('Solana client not available; cannot fetch balance for %s', pubkey)
         return None
-    client = Client('https://api.devnet.solana.com')
+    
+    rpc_url = getattr(settings, 'SOLANA_RPC_URL', 'https://api.devnet.solana.com')
+    client = Client(rpc_url)
     # Modern solana-py uses solders.pubkey.Pubkey; fallback to solana.publickey.PublicKey for older versions
     try:
         try:
@@ -1103,7 +1236,8 @@ def verify_solana_transaction(signature: str, expected_recipient: str, min_amoun
     
     try:
         # Use confirmed commitment for faster finality
-        client = Client('https://api.devnet.solana.com', commitment='confirmed')
+        rpc_url = getattr(settings, 'SOLANA_RPC_URL', 'https://api.devnet.solana.com')
+        client = Client(rpc_url, commitment='confirmed')
         
         # Convert string signature to Signature object if needed
         if Signature and isinstance(signature, str):
@@ -1301,3 +1435,54 @@ def verify_solana_transaction(signature: str, expected_recipient: str, min_amoun
     except Exception as e:
         logger.exception('Transaction verification failed for %s: %s', signature, e)
         return {'verified': False, 'error': 'Verification error: ' + str(e)}
+
+
+@csrf_exempt
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def link_telegram(request):
+    """Link Telegram ID to wallet address."""
+    try:
+        data = json.loads(request.body) if request.body else {}
+        telegram_id = data.get('telegram_id', '').strip()
+        
+        if not telegram_id:
+            return JsonResponse({'error': 'No Telegram ID provided'}, status=400)
+        
+        acting_user = get_wallet_user(request)
+        if not acting_user:
+            return JsonResponse({'error': 'Not logged in with wallet'}, status=403)
+        
+        wallet_addr = getattr(acting_user, 'wallet_address', None)
+        if not wallet_addr:
+            return JsonResponse({'error': 'No wallet address found'}, status=400)
+        
+        # Check if Telegram ID already exists
+        existing_user = User.objects.filter(telegram_id=telegram_id).first()
+        if existing_user and existing_user.id != acting_user.id:
+            # If different user, merge accounts or warn
+            if not existing_user.wallet_address:
+                # Telegram-only account, update it with wallet
+                existing_user.wallet_address = wallet_addr
+                existing_user.save()
+                # Delete old wallet-only user
+                acting_user.delete()
+                request.session['wallet_address'] = wallet_addr
+                return JsonResponse({'status': 'Telegram account linked with wallet'})
+            else:
+                return JsonResponse({'error': 'Telegram ID already linked to another wallet'}, status=400)
+        
+        # Update current user
+        acting_user.telegram_id = telegram_id
+        acting_user.save()
+        
+        logger = logging.getLogger(__name__)
+        logger.info('Linked Telegram ID %s to wallet %s', telegram_id, wallet_addr[:8])
+        
+        return JsonResponse({'status': 'Telegram linked successfully'})
+    
+    except Exception as e:
+        logger = logging.getLogger(__name__)
+        logger.exception('Failed to link Telegram: %s', e)
+        return JsonResponse({'error': str(e)}, status=500)

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+from decouple import config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,10 +21,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-3it^9aagprlc4i2xh6(g=6jsu=@*ip=cfw!mvqmnbx^^^3elud'
+SECRET_KEY = config('SECRET_KEY', default='django-insecure-3it^9aagprlc4i2xh6(g=6jsu=@*ip=cfw!mvqmnbx^^^3elud')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = ['bid.bidsolana.xyz', 'bidadmin.bidsolana.xyz', 'localhost', '127.0.0.1']
 CSRF_TRUSTED_ORIGINS = ['https://bid.bidsolana.xyz', 'https://bidadmin.bidsolana.xyz']
@@ -94,6 +95,20 @@ DATABASES = {
     }
 }
 
+# Optional PostgreSQL configuration (set these env vars in production)
+USE_POSTGRES = config('USE_POSTGRES', default=False, cast=bool)
+if USE_POSTGRES:
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': config('POSTGRES_DB', default='bid'),
+        'USER': config('POSTGRES_USER', default='postgres'),
+        'PASSWORD': config('POSTGRES_PASSWORD', default=''),
+        'HOST': config('POSTGRES_HOST', default='localhost'),
+        'PORT': config('POSTGRES_PORT', default='5432'),
+        'CONN_MAX_AGE': config('DB_CONN_MAX_AGE', default=60, cast=int),
+        # Additional options (psycopg2 pooling handled externally via pgbouncer)
+    }
+
 
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
@@ -151,5 +166,35 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800  # 50MB in bytes
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800  # 50MB in bytes
 
 # Solana settings
-SOLANA_NETWORK = 'devnet'  # Change to 'mainnet' for production
-ADMIN_WALLET = 'mfMhk6pwtKY4DvSFzt24boY3g9AuRmQzpJojSVKmCLC'
+SOLANA_NETWORK = config('SOLANA_NETWORK', default='devnet')
+SOLANA_RPC_DEVNET = config('SOLANA_RPC_DEVNET', default='https://api.devnet.solana.com')
+SOLANA_RPC_MAINNET = config('SOLANA_RPC_MAINNET', default='https://api.mainnet-beta.solana.com')
+
+# Dynamic RPC URL based on network
+SOLANA_RPC_URL = SOLANA_RPC_MAINNET if SOLANA_NETWORK == 'mainnet' else SOLANA_RPC_DEVNET
+
+ADMIN_WALLET = config('ADMIN_WALLET', default='mfMhk6pwtKY4DvSFzt24boY3g9AuRmQzpJojSVKmCLC')
+
+# Telegram Bot settings
+TELEGRAM_BOT_TOKEN = config('TELEGRAM_BOT_TOKEN', default='')
+TELEGRAM_BOT_USERNAME = config('TELEGRAM_BOT_USERNAME', default='')
+
+# Celery / Redis
+CELERY_BROKER_URL = config('CELERY_BROKER_URL', default='redis://redis:6379/0')
+CELERY_RESULT_BACKEND = config('CELERY_RESULT_BACKEND', default='redis://redis:6379/1')
+
+# Celery beat schedule: verify pending payments frequently, balances hourly
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    'verify-pending-payments-every-minute': {
+        'task': 'auctions.tasks.verify_pending_payments_task',
+        'schedule': crontab(minute='*/1'),
+        'args': (3600, 100),
+    },
+    'check-account-balances-hourly': {
+        'task': 'auctions.tasks.check_account_balances_task',
+        'schedule': crontab(minute=0, hour='*/1'),
+        'args': (100,),
+    },
+}

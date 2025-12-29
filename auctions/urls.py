@@ -12,6 +12,7 @@ urlpatterns = [
     path('auctions/<int:pk>/', views.AuctionDetailView.as_view(), name='api_auction_detail'),
     path('bids/', views.BidCreateView.as_view(), name='api_bid_create'),
     path('login/', views.wallet_login, name='wallet_login'),
+    path('telegram_auth/', views.telegram_auth, name='telegram_auth'),
     path('wallet_logout/', views.wallet_logout, name='wallet_logout'),
     path('wallet_status/', views.wallet_status, name='wallet_status'),
     path('register/<int:auction_id>/', views.register_for_auction, name='register_auction'),
@@ -21,5 +22,6 @@ urlpatterns = [
     path('participant_data/<int:auction_id>/', views.get_participant_data, name='participant_data'),
     path('next_admin_wallet/', views.next_admin_wallet, name='next_admin_wallet'),
     path('payment_status/<str:signature>/', views.payment_status, name='payment_status'),
+    path('link_telegram/', views.link_telegram, name='link_telegram'),
     path('test/', lambda r: JsonResponse({'test': 'ok'}), name='test'),
 ]

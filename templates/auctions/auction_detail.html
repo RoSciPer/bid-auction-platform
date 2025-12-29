@@ -18,6 +18,17 @@
                     {% endif %}
                 </div>
                 <p class="card-text">{{ auction.description }}</p>
+                
+                <!-- Telegram Bot Link -->
+                <div class="alert alert-info mb-3">
+                    <i class="bi bi-telegram"></i>
+                    <strong>Join our Telegram Bot for Updates!</strong><br>
+                    <a href="https://t.me/{{ telegram_bot_username }}?start={{ auction.id }}" target="_blank" class="btn btn-sm btn-primary mt-2">
+                        <i class="bi bi-telegram"></i> Open Telegram Bot
+                    </a>
+                    <small class="d-block mt-1">Get notifications and track your bids on Telegram</small>
+                </div>
+                
                 <p><strong>Status:</strong> 
                     <span class="badge 
                         {% if auction.status == 'Active' %}bg-success
@@ -60,7 +71,26 @@
                         <p class="text-muted">Registration is closed.</p>
                     {% endif %}
                 {% else %}
-                    <p class="alert alert-warning">Please login with your Solana wallet to participate.</p>
+                    <div class="alert alert-warning">
+                        <p class="mb-3"><strong>Please login to participate:</strong></p>
+                        <div class="d-flex flex-column gap-2">
+                            <!-- Telegram Login Option -->
+                            <div>
+                                <script async src="https://telegram.org/js/telegram-widget.js?22" 
+                                        data-telegram-login="{{ telegram_bot_username }}" 
+                                        data-size="large" 
+                                        data-radius="5"
+                                        data-onauth="onTelegramAuth(user)" 
+                                        data-request-access="write">
+                                </script>
+                                <small class="text-muted d-block mt-1">Login with Telegram to register without wallet</small>
+                            </div>
+                            <div class="text-center my-2"><strong>OR</strong></div>
+                            <div>
+                                <p class="mb-0">Connect your Solana wallet to participate</p>
+                            </div>
+                        </div>
+                    </div>
                 {% endif %}
             </div>
         </div>
@@ -83,6 +113,52 @@
 {% block extra_js %}
 <script>
 console.log('Auction detail script loaded');
+
+// Telegram authentication callback
+function onTelegramAuth(user) {
+    console.log('Telegram auth received:', user);
+    // Send auth data to backend
+    fetch('/telegram_auth/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            telegram_user: user,
+            auction_id: {{ auction.id }}
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Telegram login successful! ' + (data.registered ? 'You are now registered for this auction.' : 'Please wait for admin approval.'));
+            location.reload();
+        } else {
+            alert('Telegram login failed: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(err => {
+        console.error('Telegram auth error:', err);
+        alert('Failed to authenticate with Telegram');
+    });
+}
+
+// Helper function to get CSRF cookie
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
 
 // Countdown timer for active auctions
 {% if auction.status == 'Active' %}

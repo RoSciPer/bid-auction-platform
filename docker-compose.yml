@@ -1,0 +1,99 @@
+version: '3.8'
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: bid
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  redis:
+    image: redis:7
+    networks:
+      - backend
+
+  web:
+    build: .
+    command: gunicorn auction_platform.wsgi:application --bind 0.0.0.0:8000 --workers 3
+    volumes:
+      - .:/code
+    environment:
+      - USE_POSTGRES=True
+      - POSTGRES_DB=bid
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - SOLANA_NETWORK=devnet
+    # No host port mapping to avoid conflicts in local environment; services communicate over the
+    # internal Docker network. Use `docker-compose port web 8000` to access if needed.
+    depends_on:
+      - db
+      - redis
+    networks:
+      - backend
+
+  worker:
+    build: .
+    command: celery -A auction_platform worker --loglevel=info --concurrency=2
+    volumes:
+      - .:/code
+    environment:
+      - USE_POSTGRES=True
+      - POSTGRES_DB=bid
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - SOLANA_NETWORK=devnet
+    depends_on:
+      - db
+      - redis
+    networks:
+      - backend
+
+  beat:
+    build: .
+    command: celery -A auction_platform beat --loglevel=info
+    volumes:
+      - .:/code
+    environment:
+      - USE_POSTGRES=True
+      - POSTGRES_DB=bid
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - SOLANA_NETWORK=devnet
+    depends_on:
+      - db
+      - redis
+    networks:
+      - backend
+
+  locust:
+    image: locustio/locust
+    volumes:
+      - .:/code
+    ports:
+      - '8089:8089'
+    working_dir: /code
+    depends_on:
+      - web
+    command: -f /code/locustfile.py --host=http://web:8000
+    networks:
+      - backend
+
+volumes:
+  pgdata:
+
+networks:
+  backend:
+    driver: bridge

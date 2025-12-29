@@ -140,3 +140,7 @@ staticfiles/
 # OS
 .DS_Store
 Thumbs.db
+
+# Project specific
+bid.sock
+nohup.out

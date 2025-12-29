@@ -45,6 +45,7 @@ class AuctionParticipant(models.Model):
     paid_fee = models.BooleanField(default=False)
     max_bid = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # For auto-bidding
     loan_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # Loan credit in SOL
+    wallet_balance_at_registration = models.DecimalField(max_digits=10, decimal_places=9, null=True, blank=True)  # SOL balance when registered
 
     class Meta:
         unique_together = ('user', 'auction')

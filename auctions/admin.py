@@ -14,6 +14,7 @@ import io
 from datetime import datetime, timedelta
 from decimal import Decimal
 from django.core.files.base import ContentFile
+from django.db import models
 from .models import (
     Auction, Bid, AuctionParticipant, NotificationSetting,
     AdminWallet, WalletRotationPointer, SimulationParticipant, 
@@ -179,15 +180,93 @@ class BidAdmin(admin.ModelAdmin):
 
 @admin.register(AuctionParticipant)
 class AuctionParticipantAdmin(admin.ModelAdmin):
-    list_display = ('get_user_wallet', 'auction', 'registered_at', 'paid_fee', 'max_bid', 'loan_amount')
-    list_filter = ('auction', 'paid_fee')
+    list_display = ('user_wallet', 'auction', 'registered_at', 'paid_fee', 'max_bid', 'loan_amount', 'wallet_balance_at_registration', 'registration_count')
+    list_filter = ('paid_fee', 'registered_at', 'auction')
     search_fields = ('user__wallet_address', 'user__username', 'auction__title')
+    autocomplete_fields = ['user', 'auction']
     
-    def get_user_wallet(self, obj):
-        if hasattr(obj.user, 'wallet_address') and obj.user.wallet_address:
-            return obj.user.wallet_address
-        return obj.user.username
-    get_user_wallet.short_description = 'User Wallet'
+    # Fields shown in add/edit form
+    fieldsets = (
+        (None, {
+            'fields': ('user', 'auction')
+        }),
+        ('Payment & Bidding', {
+            'fields': ('paid_fee', 'max_bid', 'loan_amount', 'wallet_balance_at_registration'),
+            'description': 'Atzīmē "Paid fee" ja lietotājs ir samaksājis dalības maksu (piemēram, caur citu kanālu vai Telegram).'
+        }),
+        ('Info', {
+            'fields': ('registered_at',),
+            'classes': ('collapse',),
+        }),
+    )
+    
+    def get_readonly_fields(self, request, obj=None):
+        """Make user and auction readonly only when editing existing record"""
+        if obj:  # Editing existing object
+            return ('user', 'auction', 'registered_at')
+        return ('registered_at',)  # Adding new object - user/auction editable
+    
+    def user_wallet(self, obj):
+        return obj.user.wallet_address or obj.user.username
+    user_wallet.short_description = 'Wallet Address'
+    
+    def registration_count(self, obj):
+        return AuctionParticipant.objects.filter(user=obj.user).count()
+    registration_count.short_description = 'Total Registrations'
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('user', 'auction')
+    
+    # Add custom filters
+    class RegistrationCountFilter(admin.SimpleListFilter):
+        title = 'Registration Count'
+        parameter_name = 'reg_count'
+        
+        def lookups(self, request, model_admin):
+            return (
+                ('1', '1 time'),
+                ('2-5', '2-5 times'),
+                ('6-10', '6-10 times'),
+                ('10+', 'More than 10'),
+            )
+        
+        def queryset(self, request, queryset):
+            if self.value() == '1':
+                users = AuctionParticipant.objects.values('user').annotate(count=models.Count('user')).filter(count=1).values_list('user', flat=True)
+                return queryset.filter(user__in=users)
+            elif self.value() == '2-5':
+                users = AuctionParticipant.objects.values('user').annotate(count=models.Count('user')).filter(count__gte=2, count__lte=5).values_list('user', flat=True)
+                return queryset.filter(user__in=users)
+            elif self.value() == '6-10':
+                users = AuctionParticipant.objects.values('user').annotate(count=models.Count('user')).filter(count__gte=6, count__lte=10).values_list('user', flat=True)
+                return queryset.filter(user__in=users)
+            elif self.value() == '10+':
+                users = AuctionParticipant.objects.values('user').annotate(count=models.Count('user')).filter(count__gt=10).values_list('user', flat=True)
+                return queryset.filter(user__in=users)
+    
+    class WalletBalanceFilter(admin.SimpleListFilter):
+        title = 'Wallet Balance at Registration'
+        parameter_name = 'balance'
+        
+        def lookups(self, request, model_admin):
+            return (
+                ('0-1', '0-1 SOL'),
+                ('1-5', '1-5 SOL'),
+                ('5-10', '5-10 SOL'),
+                ('10+', 'More than 10 SOL'),
+            )
+        
+        def queryset(self, request, queryset):
+            if self.value() == '0-1':
+                return queryset.filter(wallet_balance_at_registration__gte=0, wallet_balance_at_registration__lt=1)
+            elif self.value() == '1-5':
+                return queryset.filter(wallet_balance_at_registration__gte=1, wallet_balance_at_registration__lt=5)
+            elif self.value() == '5-10':
+                return queryset.filter(wallet_balance_at_registration__gte=5, wallet_balance_at_registration__lt=10)
+            elif self.value() == '10+':
+                return queryset.filter(wallet_balance_at_registration__gte=10)
+    
+    list_filter = ('paid_fee', 'registered_at', 'auction', RegistrationCountFilter, WalletBalanceFilter)
 
 @admin.register(NotificationSetting)
 class NotificationSettingAdmin(admin.ModelAdmin):
