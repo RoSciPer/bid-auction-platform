@@ -904,7 +904,7 @@ def update_max_bid(request, auction_id):
 class AuctionDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Auction.objects.all()
     serializer_class = AuctionSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
 class BidCreateView(generics.CreateAPIView):
     serializer_class = BidSerializer
