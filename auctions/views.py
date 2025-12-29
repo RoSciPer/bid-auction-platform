@@ -28,8 +28,6 @@ from django.conf import settings
 # NOTE: Wallet login is for auction users only, not for admin panel access.
 from django.contrib.auth import get_user_model
 import json
-import hashlib
-import hmac
 try:
     from solana.rpc.api import Client
     # Modern solana-py uses solders for types
@@ -47,112 +45,6 @@ except Exception:
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
-
-
-@csrf_exempt
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def telegram_auth(request):
-    """
-    Handle Telegram Login Widget authentication.
-    Verifies auth data, creates/updates User, and optionally registers in auction.
-    """
-    try:
-        data = request.data
-        telegram_user = data.get('telegram_user', {})
-        auction_id = data.get('auction_id')
-        
-        if not telegram_user or not telegram_user.get('id'):
-            return Response({'success': False, 'error': 'Invalid Telegram data'}, status=400)
-        
-        # Verify Telegram auth data hash
-        bot_token = settings.TELEGRAM_BOT_TOKEN
-        if not bot_token:
-            logger.error('TELEGRAM_BOT_TOKEN not configured')
-            return Response({'success': False, 'error': 'Telegram authentication not configured'}, status=500)
-        
-        # Verify hash according to Telegram Login Widget specification
-        check_hash = telegram_user.pop('hash', None)
-        if not check_hash:
-            return Response({'success': False, 'error': 'Missing auth hash'}, status=400)
-        
-        # Create data check string
-        data_check_arr = []
-        for key in sorted(telegram_user.keys()):
-            if telegram_user[key] is not None:
-                data_check_arr.append(f"{key}={telegram_user[key]}")
-        data_check_string = '\n'.join(data_check_arr)
-        
-        # Calculate expected hash
-        secret_key = hashlib.sha256(bot_token.encode()).digest()
-        hmac_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
-        
-        if hmac_hash != check_hash:
-            logger.warning('Invalid Telegram auth hash for user %s', telegram_user.get('id'))
-            return Response({'success': False, 'error': 'Invalid authentication hash'}, status=403)
-        
-        # Auth verified - create or update user
-        telegram_id = str(telegram_user['id'])
-        username = telegram_user.get('username', telegram_user.get('first_name', f'user_{telegram_id}'))
-        first_name = telegram_user.get('first_name', '')
-        last_name = telegram_user.get('last_name', '')
-        
-        user, created = User.objects.get_or_create(
-            telegram_id=telegram_id,
-            defaults={
-                'username': username[:150],  # Django username max length
-                'first_name': first_name[:150],
-                'last_name': last_name[:150],
-            }
-        )
-        
-        if not created:
-            # Update user info
-            user.username = username[:150]
-            user.first_name = first_name[:150]
-            user.last_name = last_name[:150]
-            user.save()
-        
-        # Store telegram_id in session
-        request.session['telegram_id'] = telegram_id
-        
-        # Optionally register in auction if auction_id provided
-        registered = False
-        if auction_id:
-            try:
-                auction = Auction.objects.get(pk=auction_id)
-                participant, p_created = AuctionParticipant.objects.get_or_create(
-                    user=user,
-                    auction=auction,
-                    defaults={
-                        'paid_fee': False,  # Requires admin approval by default
-                        'max_bid': Decimal('0'),
-                        'loan_amount': Decimal('0'),
-                    }
-                )
-                
-                if p_created:
-                    logger.info('Created AuctionParticipant for Telegram user %s in auction %s (pending approval)', 
-                               telegram_id, auction_id)
-                    registered = False  # Pending approval
-                else:
-                    registered = participant.paid_fee
-                    logger.info('Telegram user %s already registered in auction %s (paid_fee=%s)', 
-                               telegram_id, auction_id, participant.paid_fee)
-            except Auction.DoesNotExist:
-                logger.warning('Auction %s not found for Telegram auth', auction_id)
-        
-        return Response({
-            'success': True,
-            'created': created,
-            'registered': registered,
-            'message': 'Logged in successfully' if created else 'Welcome back',
-        })
-        
-    except Exception as e:
-        logger.exception('Telegram auth error: %s', e)
-        return Response({'success': False, 'error': str(e)}, status=500)
 
 
 def home(request):
@@ -240,11 +132,10 @@ def wallet_logout(request):
         logger.info('Wallet logout request method=%s session=%s meta=%s', request.method, request.session.session_key, meta)
         request.session.pop('wallet_address', None)
         request.session.pop('wallet_balance', None)
-        request.session.pop('telegram_id', None)
         # Ensure session is marked modified so cookie is updated
         request.session.modified = True
-        logger.info('Wallet/Telegram logged out for session %s', request.session.session_key)
-        return Response({'status': 'logged out'})
+        logger.info('Wallet logged out for session %s', request.session.session_key)
+        return Response({'status': 'wallet logged out'})
     except Exception as e:
         logger.exception('Failed to logout: %s', e)
         return Response({'error': 'Failed to logout'}, status=500)
@@ -281,18 +172,10 @@ def get_wallet_user(request):
     if wallet_addr:
         return User.objects.filter(wallet_address=wallet_addr).first()
     
-    # Then check telegram session
-    telegram_id = request.session.get('telegram_id')
-    if telegram_id:
-        return User.objects.filter(telegram_id=telegram_id).first()
-    
     # Allow non-staff Django-authenticated users who have wallet_address or telegram_id
     if request.user.is_authenticated and not getattr(request.user, 'is_staff', False):
         wa = getattr(request.user, 'wallet_address', None)
         if wa:
-            return request.user
-        tid = getattr(request.user, 'telegram_id', None)
-        if tid:
             return request.user
     return None
 

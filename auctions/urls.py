@@ -12,7 +12,6 @@ urlpatterns = [
     path('auctions/<int:pk>/', views.AuctionDetailView.as_view(), name='api_auction_detail'),
     path('bids/', views.BidCreateView.as_view(), name='api_bid_create'),
     path('login/', views.wallet_login, name='wallet_login'),
-    path('telegram_auth/', views.telegram_auth, name='telegram_auth'),
     path('wallet_logout/', views.wallet_logout, name='wallet_logout'),
     path('wallet_status/', views.wallet_status, name='wallet_status'),
     path('register/<int:auction_id>/', views.register_for_auction, name='register_auction'),
