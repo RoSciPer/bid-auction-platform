@@ -197,4 +197,8 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(minute=0, hour='*/1'),
         'args': (100,),
     },
+    'send-auction-notifications-every-minute': {
+        'task': 'auctions.tasks.send_auction_notifications_task',
+        'schedule': crontab(minute='*/1'),
+    },
 }

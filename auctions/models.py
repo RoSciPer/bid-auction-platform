@@ -9,6 +9,7 @@ class Auction(models.Model):
     starting_price = models.DecimalField(max_digits=10, decimal_places=2, default=0.01)  # In SOL
     bid_step = models.DecimalField(max_digits=10, decimal_places=2, default=0.01)  # In SOL
     registration_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0.01)  # In SOL
+    items_count = models.PositiveIntegerField(default=1, help_text="Number of items being auctioned (for price-per-item calculation)")
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
     is_active = models.BooleanField(default=False)

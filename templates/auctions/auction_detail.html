@@ -19,15 +19,17 @@
                 </div>
                 <p class="card-text">{{ auction.description }}</p>
                 
-                <!-- Telegram Bot Link -->
+                {% if request.user.is_authenticated and request.user.wallet_address %}
+                <!-- Telegram Bot Link (only when wallet is connected) -->
                 <div class="alert alert-info mb-3">
                     <i class="bi bi-telegram"></i>
                     <strong>Join our Telegram Bot for Updates!</strong><br>
-                    <a href="https://t.me/{{ telegram_bot_username }}?start={{ auction.id }}" target="_blank" class="btn btn-sm btn-primary mt-2">
+                    <button id="open-tg-bot" type="button" class="btn btn-sm btn-primary mt-2">
                         <i class="bi bi-telegram"></i> Open Telegram Bot
-                    </a>
+                    </button>
                     <small class="d-block mt-1">Get notifications and track your bids on Telegram</small>
                 </div>
+                {% endif %}
                 
                 <p><strong>Status:</strong> 
                     <span class="badge 
@@ -94,6 +96,29 @@
 {% block extra_js %}
 <script>
 console.log('Auction detail script loaded');
+
+// Telegram deep link: create one-time link via backend and open it
+(() => {
+    const btn = document.getElementById('open-tg-bot');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+        try {
+            const resp = await fetch('/telegram/link');
+            if (!resp.ok) {
+                alert('Could not create Telegram link. Make sure you are logged in and wallet is connected.');
+                return;
+            }
+            const data = await resp.json();
+            if (data.telegram_link) {
+                window.open(data.telegram_link, '_blank');
+            } else {
+                alert('Link not available.');
+            }
+        } catch (e) {
+            alert('Error creating Telegram link.');
+        }
+    });
+})();
 
 // Countdown timer for active auctions
 {% if auction.status == 'Active' %}

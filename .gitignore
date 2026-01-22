@@ -144,3 +144,8 @@ Thumbs.db
 # Project specific
 bid.sock
 nohup.out
+
+# Backups
+*_backup.json
+backups/
+set_admin_password.py

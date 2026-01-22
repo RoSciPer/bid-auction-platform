@@ -59,18 +59,18 @@ def home(request):
     # Today's statistics
     today_auctions = ended_auctions.filter(end_time__gte=today_start)
     today_count = today_auctions.count()
-    today_prices = [a.current_highest_bid for a in today_auctions if a.bids.exists()]
+    today_prices = [a.current_highest_bid / a.items_count for a in today_auctions if a.bids.exists()]
     today_avg = sum(today_prices) / len(today_prices) if today_prices else 0
     
     # Last week statistics
     week_auctions = ended_auctions.filter(end_time__gte=week_start)
     week_count = week_auctions.count()
-    week_prices = [a.current_highest_bid for a in week_auctions if a.bids.exists()]
+    week_prices = [a.current_highest_bid / a.items_count for a in week_auctions if a.bids.exists()]
     week_avg = sum(week_prices) / len(week_prices) if week_prices else 0
     
     # Total statistics
     total_count = ended_auctions.count()
-    total_prices = [a.current_highest_bid for a in ended_auctions if a.bids.exists()]
+    total_prices = [a.current_highest_bid / a.items_count for a in ended_auctions if a.bids.exists()]
     total_avg = sum(total_prices) / len(total_prices) if total_prices else 0
     total_volume = sum(total_prices) if total_prices else 0
     

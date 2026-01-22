@@ -23,6 +23,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('auctions.urls')),
     path('', include('auctions.urls')),
+    path('telegram/', include('telegram_bot.urls')),
 ]
 
 # Serve media files in development

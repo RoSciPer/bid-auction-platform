@@ -43,6 +43,7 @@ class BulkAuctionForm(forms.Form):
     starting_price = forms.DecimalField(min_value=Decimal('0.01'), max_digits=10, decimal_places=2, initial=Decimal('0.01'), label='Starting Price (SOL)')
     bid_step = forms.DecimalField(min_value=Decimal('0.01'), max_digits=10, decimal_places=2, initial=Decimal('0.01'), label='Bid Step (SOL)')
     registration_fee = forms.DecimalField(min_value=Decimal('0'), max_digits=10, decimal_places=2, initial=Decimal('0.01'), label='Registration Fee (SOL)')
+    items_count = forms.IntegerField(min_value=1, initial=1, label='Items Count', help_text='Number of items in each auction')
     is_active = forms.BooleanField(initial=True, required=False, label='Active')
 
 # Add inlines for better grouping - pirms AuctionAdmin deklarācijas
@@ -66,10 +67,10 @@ class ParticipantInline(admin.TabularInline):
 
 @admin.register(Auction)
 class AuctionAdmin(admin.ModelAdmin):
-    list_display = ('title', 'starting_price', 'bid_step', 'start_time', 'end_time', 'is_active', 'participant_count', 'bid_count')
+    list_display = ('title', 'starting_price', 'bid_step', 'items_count', 'start_time', 'end_time', 'is_active', 'participant_count', 'bid_count')
     list_filter = ('is_active', 'start_time', 'end_time')
     search_fields = ('title', 'description')
-    fields = ('title', 'description', 'image', 'starting_price', 'bid_step', 'registration_fee', 'start_time', 'end_time', 'is_active')
+    fields = ('title', 'description', 'image', 'starting_price', 'bid_step', 'registration_fee', 'items_count', 'start_time', 'end_time', 'is_active')
     inlines = [ParticipantInline, BidInline]
     
     def participant_count(self, obj):
@@ -101,6 +102,7 @@ class AuctionAdmin(admin.ModelAdmin):
                 starting_price = form.cleaned_data['starting_price']
                 bid_step = form.cleaned_data['bid_step']
                 registration_fee = form.cleaned_data['registration_fee']
+                items_count = form.cleaned_data['items_count']
                 is_active = form.cleaned_data['is_active']
                 
                 auctions_created = 0
@@ -114,6 +116,7 @@ class AuctionAdmin(admin.ModelAdmin):
                         starting_price=starting_price,
                         bid_step=bid_step,
                         registration_fee=registration_fee,
+                        items_count=items_count,
                         start_time=current_start,
                         end_time=current_end,
                         is_active=is_active
